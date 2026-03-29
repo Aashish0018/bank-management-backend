@@ -1,0 +1,55 @@
+-- Reference schema expected by the Node API (adjust column names in code if yours differ).
+-- Run in Supabase SQL editor or migrations as needed.
+
+-- profiles (typical Supabase pattern; id = auth.users.id)
+-- create table public.profiles (
+--   id uuid primary key references auth.users (id) on delete cascade,
+--   full_name text,
+--   updated_at timestamptz
+-- );
+
+-- accounts
+-- create table public.accounts (
+--   id uuid primary key default gen_random_uuid(),
+--   user_id uuid not null references public.profiles (id) on delete cascade,
+--   account_name text not null,
+--   account_type text not null,
+--   balance numeric(14,2) not null default 0,
+--   account_number_masked text,
+--   account_number_full text,
+--   ifsc_code text,
+--   branch text,
+--   status text not null default 'Active'
+-- );
+
+-- transactions
+-- create table public.transactions (
+--   id uuid primary key default gen_random_uuid(),
+--   user_id uuid not null references public.profiles (id) on delete cascade,
+--   account_id uuid not null references public.accounts (id) on delete cascade,
+--   description text not null,
+--   amount numeric(14,2) not null,
+--   category text not null,
+--   type text not null check (type in ('income', 'expense')),
+--   created_at timestamptz not null default now()
+-- );
+
+-- Optional: keep balance in sync in one DB transaction (then remove the balance
+-- update logic from src/services/transactionService.js to avoid double-applying).
+-- create or replace function public.apply_transaction_to_balance()
+-- returns trigger as $$
+-- begin
+--   update public.accounts a
+--   set balance = a.balance + case
+--     when new.type = 'income' then new.amount
+--     else -new.amount
+--   end
+--   where a.id = new.account_id;
+--   return new;
+-- end;
+-- $$ language plpgsql security definer;
+--
+-- drop trigger if exists trg_transactions_balance on public.transactions;
+-- create trigger trg_transactions_balance
+--   after insert on public.transactions
+--   for each row execute procedure public.apply_transaction_to_balance();
